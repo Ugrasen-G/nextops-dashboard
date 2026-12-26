@@ -98,18 +98,18 @@ jobs:
             ./artifact/* \
             "$VM_USER@$VM_HOST:/var/www/html/nodejs-app/" 
 
-      - name: Install Dependencies and Restart
-        env:
-          SSHPASS: ${{ secrets.VM_PASSWORD }}
-        run: |
-          sshpass -e ssh -o StrictHostKeyChecking=yes \
-          ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
-          "cd /var/www/html/nodejs-app &&
-          npm install --omit=dev &&
-          (pm2 describe nodejs-app >/dev/null 2>&1 &&
-          pm2 restart nodejs-app ||
-          pm2 start app.js --name nodejs-app) &&
-          pm2 save"
+      # - name: Install Dependencies and Restart
+      #   env:
+      #     SSHPASS: ${{ secrets.VM_PASSWORD }}
+      #   run: |
+      #     sshpass -e ssh -o StrictHostKeyChecking=yes \
+      #     ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
+      #     "cd /var/www/html/nodejs-app &&
+      #     npm install --omit=dev &&
+      #     (pm2 describe nodejs-app >/dev/null 2>&1 &&
+      #     pm2 restart nodejs-app ||
+      #     pm2 start app.js --name nodejs-app) &&
+      #     pm2 save"
 
 
 
