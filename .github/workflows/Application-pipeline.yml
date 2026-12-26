@@ -85,6 +85,8 @@ jobs:
           ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
           "node -v && npm -v"
 
+      # Get the SSH host key from your Azure VM
+      # sudo cat /etc/ssh/ssh_host_ed25519_key.pub
 
       - name: Copy Files Over SSH
         env:
@@ -96,7 +98,7 @@ jobs:
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile=$HOME/.ssh/known_hosts \
             ./artifact/* \
-            "$VM_USER@$VM_HOST:/var/www/html/nodejs-app/" 
+            "$VM_USER@$VM_HOST:/home/devopsadmin/nodejs-app/" 
 
       # - name: Install Dependencies and Restart
       #   env:
