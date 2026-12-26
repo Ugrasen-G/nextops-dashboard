@@ -82,7 +82,7 @@ jobs:
         run: |
           sshpass -e ssh -o StrictHostKeyChecking=yes \
           ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
-          "node -v && npm -v && pm2 -v"
+          "node -v && npm -v"
 
 
       - name: Copy Files Over SSH
