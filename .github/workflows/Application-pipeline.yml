@@ -74,8 +74,8 @@ jobs:
           sshpass -e ssh -o StrictHostKeyChecking=yes \
           ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
           curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash -
-          "sudo apt-get update &&
-          sudo apt-get install -y nodejs"
+          "sudo apt update &&
+          apt install nsolid -y"
           "sudo npm install -g pm2"
 
       - name: Verify Node and NPM
