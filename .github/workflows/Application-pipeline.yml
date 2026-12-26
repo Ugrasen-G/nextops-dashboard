@@ -51,6 +51,23 @@ jobs:
           name: nodejs-artifact
           path: ./artifact
 
+      - name: Install Node.js and NPM on VM
+        env:
+          SSHPASS: ${{ secrets.VM_PASSWORD }}
+        run: |
+          sshpass -e ssh -o StrictHostKeyChecking=yes \
+          ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
+          "sudo apt update &&
+          sudo apt install nodejs npm -y"
+
+      - name: Verify Node and NPM
+        env:
+          SSHPASS: ${{ secrets.VM_PASSWORD }}
+        run: |
+          sshpass -e ssh -o StrictHostKeyChecking=yes \
+          ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
+          "node -v && npm -v"
+
       - name: Install SSH Tools
         run: |
           sudo apt-get update
