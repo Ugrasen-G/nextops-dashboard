@@ -1,1 +1,271 @@
+# name: NodeJS Application DevSecOps Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+
+  # STAGE 1: BUILD AND TEST
+  build:
+    name: Stage 1 - Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Unit Tests
+        run: npm test --if-present
+
+  # STAGE 2: SAST SCAN
+  sast:
+    name: Stage 2 - SAST CodeQL
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          build-mode: none
+
+      - name: Analyze Source Code
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:javascript-typescript"
+
+  # STAGE 3: DEPLOY TO VM
+  deploy:
+    name: Stage 3 - Deploy to Azure VM
+    runs-on: ubuntu-latest
+    needs: [build, sast]
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install SSH Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sshpass openssh-client
+
+      - name: Prepare Deployment Package
+        run: |
+          tar --exclude='.git' \
+              --exclude='.github' \
+              --exclude='node_modules' \
+              -czf nodejs-app.tar.gz .
+
+      - name: Configure Verified SSH Host
+        env:
+          VM_SSH_HOST_KEY: ${{ secrets.VM_SSH_HOST_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VM_SSH_HOST_KEY" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Copy Application Using SCP
+        env:
+          SSHPASS: ${{ secrets.VM_PASSWORD }}
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          sshpass -e scp \
+            -o StrictHostKeyChecking=yes \
+            -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no \
+            nodejs-app.tar.gz \
+            "$VM_USER@$VM_HOST:/tmp/nodejs-app.tar.gz"
+
+      - name: Deploy and Restart Using PM2
+        env:
+          SSHPASS: ${{ secrets.VM_PASSWORD }}
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          sshpass -e ssh \
+            -o StrictHostKeyChecking=yes \
+            -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no \
+            "$VM_USER@$VM_HOST" \
+            "mkdir -p /var/www/nodejs-app &&
+             tar -xzf /tmp/nodejs-app.tar.gz -C /var/www/nodejs-app &&
+             cd /var/www/nodejs-app &&
+             npm ci --omit=dev &&
+             (pm2 describe nodejs-app >/dev/null 2>&1 &&
+             pm2 restart nodejs-app ||
+             pm2 start app.js --name nodejs-app) &&
+             pm2 save &&
+             rm -f /tmp/nodejs-app.tar.gz"
+
+  # STAGE 4: DAST SCAN
+  dast:
+    name: Stage 4 - OWASP ZAP DAST
+    runs-on: ubuntu-latest
+    needs: deploy
+
+    steps:
+      - name: Run OWASP ZAP Baseline Scan
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: |
+          docker run --rm \
+            -v "$PWD:/zap/wrk/:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py \
+            -t "http://$VM_HOST" \
+            -r zap-report.html \
+            -J zap-report.json
+
+      - name: Upload DAST Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OWASP-ZAP-DAST-Report
+          path: |
+            zap-report.html
+            zap-report.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# name: Application Deployment pipeline
+
+# on:
+#   push:
+#     branches:
+#       - main
+#       - "feature/**"
+
+
+# permissions:
+#   id-token: write
+#   contents: read
+#   pull-requests: write
+
+# jobs:
+
+#   build:
+#     name: Build
+#     runs-on: ubuntu-latest
+#     steps:
+#       - name: checkout code
+#         uses: actions/checkout@v4
+
+#       - name: Build Docker image
+#         run: |
+#           docker build -t devops-test:${{secrets.Dockerfile}}
+          
+          
+#       - name: Build successful
+#         run: |
+#           echo "Docker image built successfully"
+          
+#   test:
+#     name: Test
+#     needs: build
+#     runs-on: ubuntu-latest
+    
+#     steps:
+#       - name: checkout code
+#         uses: actions/checkout@v4
+       
+#       # SonarQube quality gate report
+#       - name: SonarQube Report
+#         uses: S1riU5/sonarqube-quality-gate-action@v0.0.1
+#         # with:
+#           # sonar-project-key: 
+#           # sonar-host-url: 
+#           # sonar-token: 
+#           # github-token: # optional
+#           # disable-pr-comment: # optional, default is false
+#           # fail-on-quality-gate-error: # optional, default is false
+#           # branch: # optional
+#           # pull-request: # optional
+
+#       - name: Run application test
+#         run: |
+#           echo "Running tests..."
+#           test-f app/app.py
+#           echo "Application test passed"
+          
+#   deploy: 
+#     name: Deploy
+#     needs: 
+#        - build
+#        - test
+#     runs-on: ubuntu-latest
+    
+#     steps:
+#       - name: checkout code
+#         uses: actions/checkout@v4
+
+#       - name: Build deployment image
+#         run: | 
+#           docker build -t devops-test.
+          
+#       # - name: Deploy Applicatiion
+#       #   run: |
+#       #      echo "starting deployment..." 
+#       #      docker run -d \
+#       #        --name devops-test \
+#       #        -p 8080:8000 \
+#       #        devops-test
+             
+#       #       echo "Deployment command completed successfully" 
+
+#       - name: Deployment completed
+#         run: |
+#           echo "Deployment successful"      
+    
 
