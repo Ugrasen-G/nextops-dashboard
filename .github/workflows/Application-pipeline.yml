@@ -75,7 +75,7 @@ jobs:
           ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
           curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash -
           "sudo apt update &&
-          sudo apt install nodejs npm -y"
+          sudo apt install node.js npm -y"
           "sudo npm install -g pm2"
 
       - name: Verify Node and NPM
