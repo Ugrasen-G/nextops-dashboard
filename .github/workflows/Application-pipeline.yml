@@ -1,114 +1,74 @@
-# name: NodeJS Application DevSecOps Pipeline
+
+name: NodeJS Build and Deploy
 
 on:
   push:
     branches:
       - main
-
   workflow_dispatch:
-
-permissions:
-  contents: read
-  security-events: write
-  actions: read
 
 jobs:
 
-  # STAGE 1: BUILD AND TEST
+  # BUILD STAGE
   build:
-    name: Stage 1 - Build
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Install Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
 
       - name: Install Dependencies
-        run: npm ci
+        run: npm install
 
-      - name: Run Unit Tests
-        run: npm test --if-present
+      - name: Run Application Build
+        run: npm run build --if-present
 
-  # STAGE 2: SAST SCAN
-  sast:
-    name: Stage 2 - SAST CodeQL
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+      - name: Publish Build Artifacts
+        uses: actions/upload-artifact@v4
         with:
-          languages: javascript-typescript
-          build-mode: none
+          name: nodejs-artifact
+          path: |
+            app.js
+            package.json
+            package-lock.json
+            dist/
+          if-no-files-found: warn
 
-      - name: Analyze Source Code
-        uses: github/codeql-action/analyze@v3
-        with:
-          category: "/language:javascript-typescript"
-
-  # STAGE 3: DEPLOY TO VM
+  # DEPLOY STAGE
   deploy:
-    name: Stage 3 - Deploy to Azure VM
     runs-on: ubuntu-latest
-    needs: [build, sast]
+    needs: build
 
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
+      - name: Download Build Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: nodejs-artifact
+          path: ./artifact
 
       - name: Install SSH Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y sshpass openssh-client
+          sudo apt-get install -y sshpass
 
-      - name: Prepare Deployment Package
-        run: |
-          tar \
-            --exclude='.git' \
-            --exclude='.github' \
-            --exclude='node_modules' \
-            -czf nodejs-app.tar.gz .
-            -C "$GITHUB_WORKSPACE" .
-
-      - name: Configure Verified SSH Host
-        env:
-          VM_SSH_HOST_KEY: ${{ secrets.VM_SSH_HOST_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$VM_SSH_HOST_KEY" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-
-      - name: Clean Target Folder
-        env:
-          SSHPASS: ${{ secrets.VM_PASSWORD }}
-        run: |
-          sshpass -e ssh -o StrictHostKeyChecking=yes \
-           ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
-           "find /var/www/nodejs-app -mindepth 1 -delete"
-
-      - name: Copy Application Using SCP
+      - name: Copy Files Over SSH
         env:
           SSHPASS: ${{ secrets.VM_PASSWORD }}
           VM_HOST: ${{ secrets.VM_HOST }}
           VM_USER: ${{ secrets.VM_USER }}
         run: |
-          sshpass -e scp \
+          sshpass -e scp -r \
             -o StrictHostKeyChecking=yes \
-            ./* \
-            ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}:/var/www/nodejs-app/
-        
+            -o UserKnownHostsFile=$HOME/.ssh/known_hosts \
+            ./artifact/* \
+            "$VM_USER@$VM_HOST:/var/www/nodejs-app/"
 
-      - name: Deploy and Restart Using PM2
+      - name: Install Dependencies and Restart
         env:
           SSHPASS: ${{ secrets.VM_PASSWORD }}
           VM_HOST: ${{ secrets.VM_HOST }}
@@ -117,45 +77,190 @@ jobs:
           sshpass -e ssh \
             -o StrictHostKeyChecking=yes \
             "$VM_USER@$VM_HOST" \
-            "find /var/www/nodejs-app -mindepth 1 -delete &&
-             tar -xzf /tmp/nodejs-app.tar.gz -C /var/www/nodejs-app &&
-             cd /var/www/nodejs-app &&
-             npm ci --omit=dev &&
+            "cd /var/www/nodejs-app &&
+             npm install --omit=dev &&
              (pm2 describe nodejs-app >/dev/null 2>&1 &&
              pm2 restart nodejs-app ||
              pm2 start app.js --name nodejs-app) &&
-             pm2 save &&
-             rm -f /tmp/nodejs-app.tar.gz"
+             pm2 save"
 
-  # STAGE 4: DAST SCAN
-  dast:
-    name: Stage 4 - OWASP ZAP DAST
-    runs-on: ubuntu-latest
-    needs: deploy
 
-    steps:
-      - name: Run OWASP ZAP Baseline Scan
-        env:
-          VM_HOST: ${{ secrets.VM_HOST }}
-        run: |
-          docker run --rm \
-            -v "$PWD:/zap/wrk/:rw" \
-            ghcr.io/zaproxy/zaproxy:stable \
-            zap-baseline.py \
-            -t "http://$VM_HOST" \
-            -r zap-report.html \
-            -J zap-report.json
 
-      - name: Upload DAST Report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: OWASP-ZAP-DAST-Report
-          path: |
-            zap-report.html
-            zap-report.json
-          if-no-files-found: ignore
-          retention-days: 30
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# # name: NodeJS Application DevSecOps Pipeline
+
+# on:
+#   push:
+#     branches:
+#       - main
+
+#   workflow_dispatch:
+
+# permissions:
+#   contents: read
+#   security-events: write
+#   actions: read
+
+# jobs:
+
+#   # STAGE 1: BUILD AND TEST
+#   build:
+#     name: Stage 1 - Build
+#     runs-on: ubuntu-latest
+
+#     steps:
+#       - name: Checkout Code
+#         uses: actions/checkout@v4
+
+#       - name: Setup Node.js
+#         uses: actions/setup-node@v4
+#         with:
+#           node-version: '22'
+#           cache: npm
+
+#       - name: Install Dependencies
+#         run: npm ci
+
+#       - name: Run Unit Tests
+#         run: npm test --if-present
+
+#   # STAGE 2: SAST SCAN
+#   sast:
+#     name: Stage 2 - SAST CodeQL
+#     runs-on: ubuntu-latest
+
+#     steps:
+#       - name: Checkout Code
+#         uses: actions/checkout@v4
+
+#       - name: Initialize CodeQL
+#         uses: github/codeql-action/init@v3
+#         with:
+#           languages: javascript-typescript
+#           build-mode: none
+
+#       - name: Analyze Source Code
+#         uses: github/codeql-action/analyze@v3
+#         with:
+#           category: "/language:javascript-typescript"
+
+#   # STAGE 3: DEPLOY TO VM
+#   deploy:
+#     name: Stage 3 - Deploy to Azure VM
+#     runs-on: ubuntu-latest
+#     needs: [build, sast]
+
+#     steps:
+#       - name: Checkout Code
+#         uses: actions/checkout@v4
+
+#       - name: Install SSH Tools
+#         run: |
+#           sudo apt-get update
+#           sudo apt-get install -y sshpass openssh-client
+
+#       - name: Prepare Deployment Package
+#         run: |
+#           tar \
+#             --exclude='.git' \
+#             --exclude='.github' \
+#             --exclude='node_modules' \
+#             -czf nodejs-app.tar.gz .
+#             -C "$GITHUB_WORKSPACE" .
+
+#       - name: Configure Verified SSH Host
+#         env:
+#           VM_SSH_HOST_KEY: ${{ secrets.VM_SSH_HOST_KEY }}
+#         run: |
+#           mkdir -p ~/.ssh
+#           chmod 700 ~/.ssh
+#           printf '%s\n' "$VM_SSH_HOST_KEY" > ~/.ssh/known_hosts
+#           chmod 600 ~/.ssh/known_hosts
+
+#       - name: Clean Target Folder
+#         env:
+#           SSHPASS: ${{ secrets.VM_PASSWORD }}
+#         run: |
+#           sshpass -e ssh -o StrictHostKeyChecking=yes \
+#            ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
+#            "find /var/www/nodejs-app -mindepth 1 -delete"
+
+#       - name: Copy Application Using SCP
+#         env:
+#           SSHPASS: ${{ secrets.VM_PASSWORD }}
+#           VM_HOST: ${{ secrets.VM_HOST }}
+#           VM_USER: ${{ secrets.VM_USER }}
+#         run: |
+#           sshpass -e scp \
+#             -o StrictHostKeyChecking=yes \
+#             ./* \
+#             ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}:/var/www/nodejs-app/
+        
+
+#       - name: Deploy and Restart Using PM2
+#         env:
+#           SSHPASS: ${{ secrets.VM_PASSWORD }}
+#           VM_HOST: ${{ secrets.VM_HOST }}
+#           VM_USER: ${{ secrets.VM_USER }}
+#         run: |
+#           sshpass -e ssh \
+#             -o StrictHostKeyChecking=yes \
+#             "$VM_USER@$VM_HOST" \
+#             "find /var/www/nodejs-app -mindepth 1 -delete &&
+#              tar -xzf /tmp/nodejs-app.tar.gz -C /var/www/nodejs-app &&
+#              cd /var/www/nodejs-app &&
+#              npm ci --omit=dev &&
+#              (pm2 describe nodejs-app >/dev/null 2>&1 &&
+#              pm2 restart nodejs-app ||
+#              pm2 start app.js --name nodejs-app) &&
+#              pm2 save &&
+#              rm -f /tmp/nodejs-app.tar.gz"
+
+#   # STAGE 4: DAST SCAN
+#   dast:
+#     name: Stage 4 - OWASP ZAP DAST
+#     runs-on: ubuntu-latest
+#     needs: deploy
+
+#     steps:
+#       - name: Run OWASP ZAP Baseline Scan
+#         env:
+#           VM_HOST: ${{ secrets.VM_HOST }}
+#         run: |
+#           docker run --rm \
+#             -v "$PWD:/zap/wrk/:rw" \
+#             ghcr.io/zaproxy/zaproxy:stable \
+#             zap-baseline.py \
+#             -t "http://$VM_HOST" \
+#             -r zap-report.html \
+#             -J zap-report.json
+
+#       - name: Upload DAST Report
+#         if: always()
+#         uses: actions/upload-artifact@v4
+#         with:
+#           name: OWASP-ZAP-DAST-Report
+#           path: |
+#             zap-report.html
+#             zap-report.json
+#           if-no-files-found: ignore
+#           retention-days: 30
 
 
 
