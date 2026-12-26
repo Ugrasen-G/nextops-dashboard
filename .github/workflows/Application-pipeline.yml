@@ -51,6 +51,22 @@ jobs:
           name: nodejs-artifact
           path: ./artifact
 
+      
+      - name: Install SSH Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sshpass
+
+              
+      - name: Configure SSH Host Key
+        env:
+          VM_SSH_HOST_KEY: ${{ secrets.VM_SSH_HOST_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          echo "$VM_SSH_HOST_KEY" >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+   
       - name: Install Node.js and NPM on VM
         env:
           SSHPASS: ${{ secrets.VM_PASSWORD }}
@@ -68,21 +84,6 @@ jobs:
           ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
           "node -v && npm -v"
 
-      - name: Install SSH Tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y sshpass
-
-              
-      - name: Configure SSH Host Key
-        env:
-          VM_SSH_HOST_KEY: ${{ secrets.VM_SSH_HOST_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          echo "$VM_SSH_HOST_KEY" >> ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-   
 
       - name: Copy Files Over SSH
         env:
