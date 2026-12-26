@@ -73,6 +73,7 @@ jobs:
         run: |
           sshpass -e ssh -o StrictHostKeyChecking=yes \
           ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
+          curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
           "sudo apt update &&
           sudo apt install nodejs npm -y"
 
