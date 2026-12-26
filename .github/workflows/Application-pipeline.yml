@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      
+
   workflow_dispatch:
 
 permissions:
@@ -85,6 +85,15 @@ jobs:
           chmod 700 ~/.ssh
           printf '%s\n' "$VM_SSH_HOST_KEY" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+
+      - name: Clean Target Folder
+        env:
+          SSHPASS: ${{ secrets.VM_PASSWORD }}
+        run: |
+          sshpass -e ssh \
+           -o StrictHostKeyChecking=yes \
+           ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }} \
+           "find /var/www/nodejs-app -mindepth 1 -delete"
 
       - name: Copy Application Using SCP
         env:
